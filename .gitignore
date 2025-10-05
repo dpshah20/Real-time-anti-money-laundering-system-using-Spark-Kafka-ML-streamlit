@@ -1,0 +1,15 @@
+This file tells Git which files and folders to ignore.
+Ignore Python's virtual environment
+venv/
+
+Ignore Python cache files
+pycache/
+*.pyc
+
+Ignore large data files and the trained model
+IMPORTANT: We never commit large data files to Git.
+data/
+
+Ignore Docker cache/build files
+.dockerignore
+.docker/

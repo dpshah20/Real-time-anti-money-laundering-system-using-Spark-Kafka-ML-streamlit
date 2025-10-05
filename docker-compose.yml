@@ -1,0 +1,69 @@
+# This is the master blueprint for our local real-time AML pipeline.
+# As the project lead, this file defines all the services we need and how
+# they connect to each other, allowing us to launch the entire system
+# with a single command.
+
+version: '3.8'
+
+services:
+  # Service 1: Zookeeper (a required dependency for Kafka)
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.2
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  # Service 2: Kafka Broker (our central message bus)
+  kafka:
+    image: confluentinc/cp-kafka:7.3.2
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      # Exposes Kafka to the host machine, useful for debugging
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
+      # This listener is for communication *inside* the Docker network
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  # NEW Service 3: Our Spark Streaming Processor
+  spark_processor:
+    container_name: spark_processor
+    build:
+      # The context is now the entire project directory.
+      context: .
+      # We specify the Dockerfile's location within that context.
+      dockerfile: ./spark_processor/Dockerfile
+    depends_on:
+      - kafka
+    # We no longer need volumes as the data will be copied directly.
+
+  # Service 4: Our Python Producer Application
+  producer:
+    container_name: producer
+    # We will build this container from the 'producer' folder
+    build:
+      context: ./producer
+    depends_on:
+      - kafka
+    # This mounts our local 'data' folder into the container at '/data'
+    # so the producer script can access the CSV and model files.
+    volumes:
+      - ./data:/data
+
+  # NEW Service 5: Our Streamlit Dashboard
+  dashboard:
+    container_name: dashboard
+    build:
+      context: ./dashboard
+    depends_on:
+      - kafka                                                                   
+    ports:
+      # Expose port 8501 on the host to access the Streamlit app
+      - "8501:8501"
